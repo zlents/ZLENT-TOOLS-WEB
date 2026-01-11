@@ -1,0 +1,1055 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { 
+  Camera, 
+  Upload, 
+  Box, 
+  Sliders, 
+  RefreshCw, 
+  Download, 
+  Maximize2,
+  Minimize2, 
+  Wand2, 
+  Trash2, 
+  Sparkles, 
+  Palette, 
+  Lightbulb, 
+  Star, 
+  Grid3X3, 
+  AlignHorizontalDistributeCenter, 
+  AlignHorizontalJustifyStart, 
+  AlignHorizontalJustifyEnd, 
+  ArrowDownToLine, 
+  ScanLine, 
+  Settings, 
+  Layout, 
+  Check, 
+  ZoomIn, 
+  RotateCw, 
+  ChevronLeft, 
+  ArrowRight, 
+  Square, 
+  Smartphone, 
+  Monitor, 
+  Fingerprint, 
+  Sun, 
+  ImagePlus, 
+  Trophy, 
+  Medal, 
+  Zap, 
+  Flower2, 
+  LayoutTemplate, 
+  Layers, 
+  Plus, 
+  X, 
+  Package, 
+  Combine, 
+  Rocket,
+  Shirt,
+  Armchair,
+  Scissors,
+  History
+} from 'lucide-react';
+
+// --- Gaya Animasi Kustom ---
+const CustomStyles = () => (
+  <style dangerouslySetInnerHTML={{ __html: `
+    @keyframes twinkle {
+      0%, 100% { opacity: 0.3; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.2); }
+    }
+    @keyframes float {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-20px); }
+    }
+    @keyframes shootingStar {
+      0% { transform: translateX(0) translateY(0) rotate(-45deg); opacity: 1; }
+      70% { opacity: 1; }
+      100% { transform: translateX(1000px) translateY(1000px) rotate(-45deg); opacity: 0; }
+    }
+    .animate-twinkle {
+      animation: twinkle var(--duration) ease-in-out infinite;
+      animation-delay: var(--delay);
+    }
+    .animate-float-slow {
+      animation: float 6s ease-in-out infinite;
+    }
+    .shooting-star {
+      position: absolute;
+      top: var(--top);
+      left: var(--left);
+      width: 2px;
+      height: 2px;
+      background: white;
+      box-shadow: 0 0 10px 2px white;
+      animation: shootingStar var(--duration) linear infinite;
+      animation-delay: var(--delay);
+      opacity: 0;
+    }
+    .mode-card-exit-selected {
+      transform: scale(2);
+      opacity: 0;
+      filter: blur(10px);
+      transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .mode-card-exit-other {
+      transform: scale(0.5);
+      opacity: 0;
+      filter: blur(10px);
+      transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+  `}} />
+);
+
+// --- Sub-Komponen: Latar Belakang Bintang ---
+const StarBackground = () => {
+  const stars = Array.from({ length: 50 }).map((_, i) => ({
+    id: i,
+    top: `${Math.random() * 100}%`,
+    left: `${Math.random() * 100}%`,
+    size: Math.random() * 3 + 1,
+    duration: `${Math.random() * 3 + 2}s`,
+    delay: `${Math.random() * 5}s`,
+  }));
+
+  const shootingStars = Array.from({ length: 3 }).map((_, i) => ({
+    id: i,
+    top: `${Math.random() * 50}%`,
+    left: `${Math.random() * 50}%`,
+    duration: `${Math.random() * 2 + 1}s`,
+    delay: `${Math.random() * 15}s`,
+  }));
+
+  return (
+    <div className="absolute inset-0 overflow-hidden pointer-events-none">
+      {stars.map((star) => (
+        <div
+          key={star.id}
+          className="animate-twinkle absolute rounded-full bg-white opacity-40"
+          style={{
+            top: star.top,
+            left: star.left,
+            width: `${star.size}px`,
+            height: `${star.size}px`,
+            '--duration': star.duration,
+            '--delay': star.delay,
+          } as any}
+        />
+      ))}
+      {shootingStars.map((s) => (
+        <div
+          key={s.id}
+          className="shooting-star"
+          style={{
+            '--top': s.top,
+            '--left': s.left,
+            '--duration': s.duration,
+            '--delay': s.delay,
+          } as any}
+        />
+      ))}
+    </div>
+  );
+};
+
+// --- Konstanta & Taksonomi ---
+
+const COMPOSITIONS = [
+  { id: 'center', label: 'Tengah', Icon: AlignHorizontalDistributeCenter, prompt: 'centered composition, symmetrical balance, product in dead center' },
+  { id: 'rule_thirds_left', label: 'Kiri (1/3)', Icon: AlignHorizontalJustifyStart, prompt: 'rule of thirds composition, subject positioned on left vertical grid line, negative space on right' },
+  { id: 'rule_thirds_right', label: 'Kanan (1/3)', Icon: AlignHorizontalJustifyEnd, prompt: 'rule of thirds composition, subject positioned on right vertical grid line, negative space on left' },
+  { id: 'bottom_hero', label: 'Bawah', Icon: ArrowDownToLine, prompt: 'grounded composition, subject placed on bottom third line, looking up, vast background above' },
+];
+
+const CAMERA_ANGLES = [
+  { id: 'hero', label: 'DEPAN', prompt: 'STRICT FRONT VIEW. Camera at eye-level. Object faces forward directly.' },
+  { id: 'three_quarter', label: 'Sudut 3/4', prompt: '3/4 PERSPECTIVE VIEW. Rotate object 45 degrees to side. Show depth and side details.' },
+  { id: 'top_down', label: 'Flat Lay', prompt: 'TOP-DOWN 90° VIEW. Camera looks straight down from above. Flat lay composition.' },
+  { id: 'low_angle', label: 'Sudut Rendah', prompt: 'LOW ANGLE VIEW (Worm-eye). Camera looks up at object from below. Make object look tall and imposing.' },
+  { id: 'macro', label: 'Makro', prompt: 'MACRO CLOSE-UP. Extreme zoom on texture/details. Blur edges heavily.' },
+];
+
+const ASPECT_RATIOS = [
+  { id: '1:1', label: 'Persegi 1:1', w: 1024, h: 1024, prompt: 'aspect ratio 1:1, square composition, full image, no borders', Icon: Square },
+  { id: '9:16', label: 'Story 9:16', w: 576, h: 1024, prompt: 'aspect ratio 9:16, vertical full screen, edge to edge, no borders', Icon: Smartphone },
+  { id: '16:9', label: 'Wide 16:9', w: 1024, h: 576, prompt: 'aspect ratio 16:9, wide cinematic, edge to edge, no borders', Icon: Monitor },
+];
+
+const MERGE_TYPES = [
+  { id: 'fashion', label: 'Fashion / Pakai', Icon: Shirt, prompt: 'FASHION MOCKUP. The primary subject (model/mannequin) must WEAR the secondary asset (clothing/accessory). Natural fit, realistic drape, fabric physics.' },
+  { id: 'staging', label: 'Staging / Properti', Icon: Armchair, prompt: 'PRODUCT DISPLAY. Arrange the secondary asset (prop) near the primary product to create a lifestyle scene. Depth of field, realistic interaction.' },
+  { id: 'collage', label: 'Kreatif / Kolase', Icon: Scissors, prompt: 'ARTISTIC COMPOSITE. Combine elements in a surreal or graphic design style layout. Bold, eye-catching composition.' },
+];
+
+const MOODBOARD_STYLES = [
+  { id: 'editorial', label: 'Editorial', prompt: 'Fashion Magazine Editorial Layout. Mixed media collage, bold typography elements, high-fashion vibe. Combine product with lifestyle shots.' },
+  { id: 'grid', label: 'Grid Bersih', prompt: 'Bauhaus Grid System. Organized layout with color palette swatches, material close-ups, and the main product. Minimalist and geometric.' },
+  { id: 'scrapbook', label: 'Scrapbook', prompt: 'Creative Scrapbook Style. Polaroid frames, tape textures, hand-drawn annotations, messy but aesthetic desk vibe.' },
+  { id: 'nature', label: 'Organik', prompt: 'Nature Inspired Board. Soft edges, floral elements, earth tone palette swatches, organic arrangement of product and ingredients.' }
+];
+
+const MATERIAL_PROMPTS = {
+  'Glass': 'MATERIAL PHYSICS: Transparent glass micro-texture, raytraced caustics, refractive index 1.5, sharp crystal clear reflections.',
+  'Liquid': 'MATERIAL PHYSICS: Volumetric liquid rendering, subsurface scattering, bubbles, wet surface micro-details, fluid dynamics.',
+  'Metal': 'MATERIAL PHYSICS: Brushed metal micro-texture, anisotropic reflections, chrome finish, high contrast specular highlights.',
+  'Plastic': 'MATERIAL PHYSICS: Smooth glossy plastic, studio softbox reflections, subsurface scattering.',
+  'Fabric': 'MATERIAL PHYSICS: High-resolution fabric weave micro-texture, thread details, tactile feel.',
+  'Leather': 'MATERIAL PHYSICS: Genuine leather grain micro-texture, pore details, soft sheen.',
+  'Paper': 'MATERIAL PHYSICS: Matte paper fiber texture, micro-fibrous details, no specular highlights.',
+  'Ceramic': 'MATERIAL PHYSICS: Smooth glazed ceramic, soft reflections, porcelain texture.',
+  'Wood': 'MATERIAL PHYSICS: Natural wood grain micro-texture, matte varnish finish.',
+  'Food': 'MATERIAL PHYSICS: Appetizing food photography, steam, moisture droplets, organic micro-texture.',
+  'Generic': 'MATERIAL PHYSICS: High fidelity material rendering, photorealistic micro-textures, 8k resolution.'
+};
+
+// --- API Helpers ---
+
+const apiKey = ""; 
+
+const fileToGenerativePart = async (file) => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const base64String = reader.result.split(',')[1];
+      resolve({
+        inlineData: { data: base64String, mimeType: file.type }
+      });
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+};
+
+const prepareImage = async (primaryFile, secondaryFile, aspectRatio, compositionId, useSmartComposition, framingScale) => {
+  return new Promise((resolve, reject) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = aspectRatio.w;
+    canvas.height = aspectRatio.h;
+    const ctx = canvas.getContext('2d');
+    
+    // 1. CLEAR CANVAS (Transparan/Putih)
+    // Gunakan warna netral yang sangat terang agar AI menganggapnya sebagai "ruang kosong" yang harus digambar ulang
+    ctx.fillStyle = "#FFFFFF"; 
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const loadImg = (file) => new Promise((res) => {
+        const i = new Image();
+        i.onload = () => res(i);
+        i.src = URL.createObjectURL(file);
+    });
+
+    const draw = async () => {
+        const img1 = await loadImg(primaryFile);
+        const img2 = secondaryFile ? await loadImg(secondaryFile) : null;
+
+        // 2. AMBIENT FILL yang lebih kuat dan blur
+        // Ini untuk mencegah border tajam. Kita buat backgroundnya menjadi "kabut" warna dari produk.
+        ctx.save();
+        const coverScale = Math.max(canvas.width / img1.width, canvas.height / img1.height);
+        const coverW = img1.width * coverScale;
+        const coverH = img1.height * coverScale;
+        const coverX = (canvas.width - coverW) / 2;
+        const coverY = (canvas.height - coverH) / 2;
+        
+        ctx.filter = 'blur(80px) opacity(0.5)'; // Blur lebih ekstrim dan opacity rendah
+        ctx.drawImage(img1, coverX, coverY, coverW, coverH);
+        ctx.restore(); 
+
+        const padding = 0; 
+        
+        if (!img2) {
+            // SINGLE IMAGE LOGIC
+            const safeWidth = canvas.width;
+            const safeHeight = canvas.height;
+            const baseScale = Math.min(safeWidth / img1.width, safeHeight / img1.height);
+            const scale = baseScale * framingScale;
+            const w = img1.width * scale;
+            const h = img1.height * scale;
+            
+            let x = (canvas.width - w) / 2; 
+            let y = (canvas.height - h) / 2;
+
+            if (useSmartComposition) {
+                if (compositionId === 'rule_thirds_left') x = (canvas.width * 0.33) - (w / 2);
+                else if (compositionId === 'rule_thirds_right') x = (canvas.width * 0.67) - (w / 2);
+                else if (compositionId === 'bottom_hero') y = canvas.height - h - (canvas.height * 0.05); 
+            }
+            ctx.drawImage(img1, x, y, w, h);
+        } else {
+            // DUAL IMAGE MERGE LOGIC
+            const targetHeight = canvas.height * 0.6 * framingScale;
+            const scale1 = targetHeight / img1.height;
+            const w1 = img1.width * scale1;
+            const h1 = img1.height * scale1;
+            const scale2 = (targetHeight * 0.8) / img2.height; 
+            const w2 = img2.width * scale2;
+            const h2 = img2.height * scale2;
+            const totalWidth = w1 + w2 + 20; 
+            const startX = (canvas.width - totalWidth) / 2;
+            const centerY = (canvas.height - h1) / 2;
+            ctx.drawImage(img2, startX + w1 - (w2 * 0.3), centerY + (h1 - h2), w2, h2); 
+            ctx.drawImage(img1, startX, centerY, w1, h1);
+        }
+
+        const base64String = canvas.toDataURL('image/png').split(',')[1];
+        resolve({
+            inlineData: { data: base64String, mimeType: 'image/png' }
+        });
+    };
+    draw();
+  });
+};
+
+export default function ProductStudio() {
+  // --- Global State ---
+  const [activePage, setActivePage] = useState('welcome'); 
+  const [appMode, setAppMode] = useState('single');
+  const [transitioningMode, setTransitioningMode] = useState<string | null>(null);
+
+  // --- Data State ---
+  const [productImage, setProductImage] = useState(null);
+  const [productPreview, setProductPreview] = useState(null);
+  const [secondaryImage, setSecondaryImage] = useState(null); 
+  const [secondaryPreview, setSecondaryPreview] = useState(null);
+  const [refImage, setRefImage] = useState(null);
+  const [refPreview, setRefPreview] = useState(null);
+  
+  // Settings State
+  const [productDesc, setProductDesc] = useState('');
+  const [detectedMaterial, setDetectedMaterial] = useState(null); 
+  const [camera, setCamera] = useState(CAMERA_ANGLES[0]);
+  const [generatedThemes, setGeneratedThemes] = useState([]);
+  const [selectedTheme, setSelectedTheme] = useState(null);
+  const [aspectRatio, setAspectRatio] = useState(ASPECT_RATIOS[0]);
+  const [composition, setComposition] = useState(COMPOSITIONS[0]);
+  
+  // New: Merge Type State
+  const [mergeType, setMergeType] = useState(MERGE_TYPES[1]); 
+
+  // Toggles State
+  const [useDeterministic, setUseDeterministic] = useState(false);
+  const [useMaterialEnhance, setUseMaterialEnhance] = useState(false);
+  const [useSmartComposition, setUseSmartComposition] = useState(false);
+  const [useColorCorrection, setUseColorCorrection] = useState(false); 
+  const [useDynamicLighting, setUseDynamicLighting] = useState(false); 
+  const [useSmartProps, setUseSmartProps] = useState(false);
+  const [smartPropsList, setSmartPropsList] = useState([]);
+  const [framingScale, setFramingScale] = useState(0.85);
+
+  // Mode States
+  const [useMoodboardMode, setUseMoodboardMode] = useState(false);
+  const [moodboardStyle, setMoodboardStyle] = useState(MOODBOARD_STYLES[0]);
+
+  // Recommendations & History
+  const [recommendations, setRecommendations] = useState(null);
+  const [history, setHistory] = useState([]); 
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
+
+  // Process State
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [regeneratingIndex, setRegeneratingIndex] = useState(null);
+  const [generatedImages, setGeneratedImages] = useState([]);
+  const [selectedImage, setSelectedImage] = useState(null);
+  const [error, setError] = useState('');
+  const [isZoomed, setIsZoomed] = useState(false);
+
+  // --- Logic ---
+
+  const selectMode = (mode: string) => {
+      setTransitioningMode(mode);
+      setTimeout(() => {
+          setAppMode(mode);
+          setActivePage('menu');
+          setTransitioningMode(null);
+      }, 600);
+  };
+
+  const analyzeProduct = async (file1, file2 = null) => {
+    setIsAnalyzing(true);
+    setProductDesc("Menganalisis subjek...");
+    try {
+      const imgPart = await fileToGenerativePart(file1);
+      
+      let promptText = "";
+      if (file2) {
+          promptText = `
+            Analyze these TWO images. Image 1 is PRIMARY. Image 2 is SECONDARY.
+            Task 1: Describe BOTH objects in INDONESIAN. Explain relationship.
+          `;
+      } else {
+          promptText = `
+            Analyze this product image.
+            Task 1: Describe ONLY the object in INDONESIAN.
+          `;
+      }
+      
+      promptText += `
+        Task 2: Detect MATERIAL (Glass, Metal, Plastic, Fabric, Liquid, Leather, Paper, Ceramic, Wood, Food, Generic).
+        Task 3: Generate 10 themes with rank 1-3.
+        Task 4: Recommend settings.
+        Task 5: Recommend camera angle.
+        Task 6: Suggest 2-3 props.
+        
+        Return ONLY valid JSON format inside brackets. Do NOT use markdown code blocks.
+      `;
+      
+      const parts = [{ text: promptText }, imgPart];
+      if (file2) parts.push(await fileToGenerativePart(file2));
+
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts }] })
+      });
+      
+      const data = await response.json();
+      let textResponse = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      
+      if (textResponse) {
+        let result;
+        try {
+           let cleanText = textResponse.replace(/```json/g, '').replace(/```/g, '').trim();
+           const firstBrace = cleanText.indexOf('{');
+           const lastBrace = cleanText.lastIndexOf('}');
+           if (firstBrace !== -1 && lastBrace !== -1) {
+              cleanText = cleanText.substring(firstBrace, lastBrace + 1);
+              result = JSON.parse(cleanText);
+           } else {
+              throw new Error("No JSON found");
+           }
+        } catch (e) {
+           console.error("JSON Parsing Failed, using fallback", e);
+           throw new Error("Fallback Triggered");
+        }
+        
+        setProductDesc(result.description || "Produk terdeteksi");
+        setDetectedMaterial(result.material || "Generic"); 
+        setSmartPropsList(result.smart_props_list || []);
+        
+        const themes = Array.isArray(result.themes) ? result.themes : [];
+        const sortedThemes = themes.sort((a, b) => {
+            const rankA = a.rank || 99;
+            const rankB = b.rank || 99;
+            return rankA - rankB;
+        });
+        setGeneratedThemes(sortedThemes);
+        
+        setRecommendations(result.recommendations);
+        if (result.recommendations) {
+            setUseMaterialEnhance(!!result.recommendations.material_ai);
+            setUseSmartComposition(!!result.recommendations.auto_crop);
+            setUseDeterministic(!!result.recommendations.strict_consistency);
+            setUseColorCorrection(!!result.recommendations.color_correct);
+            setUseDynamicLighting(!!result.recommendations.dynamic_lighting);
+            setUseSmartProps(!!result.recommendations.smart_props);
+            
+            const recCamera = CAMERA_ANGLES.find(c => c.id === result.recommendations.camera_angle_id);
+            if (recCamera) setCamera(recCamera);
+        }
+        
+        const bestTheme = sortedThemes.find(t => t.rank === 1);
+        if (bestTheme) setSelectedTheme(bestTheme);
+        else if (sortedThemes.length > 0) setSelectedTheme(sortedThemes[0]);
+      }
+    } catch (err) {
+        console.error("Analysis Failed:", err);
+        setProductDesc("Produk (Mode Manual)");
+        setDetectedMaterial("Generic");
+        setGeneratedThemes([
+            { id: 'clean', label: 'Studio Bersih', prompt: 'Pencahayaan studio profesional, background putih.', rank: 1 },
+            { id: 'lifestyle', label: 'Gaya Hidup', prompt: 'Pencahayaan alami, suasana rumah yang nyaman.', rank: 2 },
+            { id: 'outdoor', label: 'Luar Ruangan', prompt: 'Cahaya matahari.', rank: 3 }
+        ]);
+        setSelectedTheme({ id: 'clean', label: 'Studio Bersih', prompt: 'Pencahayaan studio profesional.' });
+    } finally { setIsAnalyzing(false); }
+  };
+
+  const handleProductUpload = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setProductImage(file);
+      setProductPreview(URL.createObjectURL(file));
+      setGeneratedImages([]);
+      setSelectedImage(null);
+      if (appMode === 'single') analyzeProduct(file);
+      else if (secondaryImage) analyzeProduct(file, secondaryImage);
+    }
+  };
+
+  const handleSecondaryUpload = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+        setSecondaryImage(file);
+        setSecondaryPreview(URL.createObjectURL(file));
+        if (productImage) analyzeProduct(productImage, file);
+    }
+  };
+
+  const handleRefUpload = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setRefImage(file);
+      setRefPreview(URL.createObjectURL(file));
+    }
+  };
+
+  const constructPrompt = () => {
+    if (useMoodboardMode) {
+        return `CAMPAIGN MOODBOARD GENERATION. FULL BLEED. Subject: ${productDesc}. Style: ${moodboardStyle.prompt}. FILL ENTIRE CANVAS. NO BORDERS.`;
+    }
+
+    const materialPrompt = useMaterialEnhance ? (detectedMaterial && MATERIAL_PROMPTS[detectedMaterial] ? MATERIAL_PROMPTS[detectedMaterial] : MATERIAL_PROMPTS['Generic']) : '';
+    const compositionPrompt = useSmartComposition ? `COMPOSITION: ${composition.prompt}.` : `COMPOSITION: Centered subject.`;
+    const colorPrompt = useColorCorrection ? `COLOR MASTERING: Neutral white balance.` : ``;
+    const lightPrompt = useDynamicLighting ? `LIGHTING PHYSICS: Adaptive contrast.` : ``;
+    const propsPrompt = useSmartProps && smartPropsList.length > 0 ? `PROPS: Add [${smartPropsList.join(', ')}].` : ``;
+    
+    let mergePrompt = "";
+    if (secondaryImage) {
+        if (mergeType.id === 'fashion') mergePrompt = `FASHION MERGE: Model (Image 1) WEARING Item (Image 2). Realistic drape.`;
+        else if (mergeType.id === 'staging') mergePrompt = `PRODUCT STAGING: Arrange prop (Image 2) next to product (Image 1). Depth of field.`;
+        else mergePrompt = `CREATIVE COMPOSITE: Combine Image 1 and 2 artistically.`;
+    }
+
+    // FIX: PROMPT UPDATE FOR FULL BACKGROUND REPLACEMENT
+    return [
+      `TASK: COMPLETE BACKGROUND REPLACEMENT. DISCARD ORIGINAL BACKGROUND.`,
+      mergePrompt, 
+      `SUBJECT: ${productDesc}.`,
+      `THEME: ${selectedTheme?.prompt || 'Studio lighting'}.`, 
+      materialPrompt, colorPrompt, lightPrompt, propsPrompt,
+      `CAMERA: ${camera.prompt}.`, 
+      `FORMAT: ${aspectRatio.prompt}.`, compositionPrompt,
+      `TRUE OUTPAINTING: EXTEND ENVIRONMENT SEAMLESSLY TO ALL EDGES. NO BLACK/WHITE/BLURRED BORDERS. FILL ENTIRE ${aspectRatio.label} RATIO WITH BACKGROUND TEXTURE. NO WHITE SPACE.`,
+      refImage ? `STYLE TRANSFER: Match color grading of ref.` : '',
+      `QUALITY: High quality commercial photography, 8k.`
+    ].join(' ');
+  };
+
+  const handleGenerate = async () => {
+    if (!productImage || !productDesc) return; 
+    setActivePage('studio');
+    setIsGenerating(true);
+    setError('');
+    setGeneratedImages([]); 
+    setSelectedImage(null);
+    const prompt = constructPrompt();
+
+    try {
+      const parts = [{ text: prompt }];
+      parts.push(await prepareImage(productImage, secondaryImage, aspectRatio, composition.id, useSmartComposition, framingScale));
+      if (refImage) parts.push(await fileToGenerativePart(refImage));
+
+      const requests = Array(8).fill(null).map(async () => {
+          try {
+            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent?key=${apiKey}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ contents: [{ parts }], generationConfig: { sampleCount: 1, responseModalities: ["IMAGE"] } })
+            });
+            if (!res.ok) return null;
+            return await res.json();
+          } catch (e) { return null; }
+      });
+      const results = await Promise.all(requests);
+      const newImages = [];
+      results.forEach(data => {
+          const img = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData?.data;
+          if (img) newImages.push(`data:image/png;base64,${img}`);
+      });
+      if (newImages.length > 0) {
+        setGeneratedImages(newImages);
+        setSelectedImage(newImages[0]);
+        setHistory(prev => [{
+            id: Date.now(),
+            images: newImages,
+            date: new Date().toLocaleTimeString(),
+            prompt: prompt
+        }, ...prev]);
+      } else throw new Error("No images generated.");
+    } catch (err) { setError("Gagal membuat gambar."); } finally { setIsGenerating(false); }
+  };
+
+  const handleRegenerateSingle = async (index) => {
+    if (!productImage || index === -1) return;
+    setRegeneratingIndex(index);
+    try {
+      const parts = [{ text: constructPrompt() }];
+      parts.push(await prepareImage(productImage, secondaryImage, aspectRatio, composition.id, useSmartComposition, framingScale));
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent?key=${apiKey}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts }], generationConfig: { sampleCount: 1, responseModalities: ["IMAGE"] } })
+      });
+      const data = await res.json();
+      const img = data.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData?.data;
+      if (img) {
+          const newUrl = `data:image/png;base64,${img}`;
+          const updated = [...generatedImages];
+          updated[index] = newUrl;
+          setGeneratedImages(updated);
+          setSelectedImage(newUrl);
+      }
+    } catch (err) {} finally { setRegeneratingIndex(null); }
+  };
+
+  const handleExport = () => {
+    if (!selectedImage) return;
+    const link = document.createElement('a');
+    link.href = selectedImage;
+    link.download = `zlent_tools_${Date.now()}.png`;
+    link.click();
+  };
+
+  return (
+    <div className="h-[100dvh] w-full overflow-hidden bg-black text-neutral-100 font-sans relative">
+        <CustomStyles />
+        
+        {/* HALAMAN: SELAMAT DATANG */}
+        {activePage === 'welcome' && (
+            <div className="flex flex-col h-full bg-[#050505] items-center justify-center p-8 animate-in fade-in duration-700 relative overflow-hidden">
+                <StarBackground />
+                <div className="relative mb-12 animate-float-slow">
+                    <div className="w-32 h-32 bg-yellow-500 rounded-3xl flex items-center justify-center shadow-[0_0_80px_rgba(234,179,8,0.25)] relative z-10">
+                        <Box className="w-16 h-16 text-black" />
+                    </div>
+                    <div className="absolute -top-6 -right-6 animate-pulse" style={{ animationDuration: '3s' }}>
+                         <Sparkles className="w-12 h-12 text-yellow-400 opacity-80" />
+                    </div>
+                    <div className="absolute -bottom-4 -left-4 animate-pulse" style={{ animationDuration: '4s', animationDelay: '1s' }}>
+                         <Sparkles className="w-8 h-8 text-yellow-500 opacity-60" />
+                    </div>
+                </div>
+                <div className="text-center space-y-6 max-w-md relative z-10">
+                    <div className="space-y-1">
+                        <h2 className="text-yellow-500 text-[10px] font-bold uppercase tracking-[0.4em]">Produksi AI Profesional</h2>
+                        <h1 className="text-5xl font-black tracking-tighter text-white leading-[0.9]">
+                            ZLENT <br/>
+                            <span className="text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 via-yellow-600 to-yellow-300">TOOLS</span>
+                        </h1>
+                    </div>
+                    <p className="text-neutral-500 text-sm font-medium leading-relaxed px-4">
+                        Imajinasikan ulang aset brand Anda. Menggabungkan citra mentah dengan kecerdasan spasial mutakhir untuk hasil sinematik.
+                    </p>
+                </div>
+                <div className="mt-16 w-full max-w-xs space-y-5 relative z-10">
+                    <button onClick={() => setActivePage('selection')} className="w-full h-16 bg-white text-black rounded-2xl font-bold text-lg flex items-center justify-center gap-3 hover:bg-yellow-500 hover:text-black active:scale-95 transition-all shadow-xl group">
+                        MULAI SESI <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+                    </button>
+                </div>
+            </div>
+        )}
+
+        {/* HALAMAN 0: PILIHAN MODE */}
+        {activePage === 'selection' && (
+             <div className="flex flex-col h-full bg-neutral-950 p-6 animate-in slide-in-from-bottom-4 duration-500 relative">
+                <StarBackground />
+                <div className="h-14 flex items-center justify-center mb-8 relative z-10">
+                    <div className="flex items-center gap-3 text-yellow-400 font-bold text-2xl tracking-tighter">
+                        <Box className="w-8 h-8" /> Zlent Tools
+                    </div>
+                </div>
+                <div className="text-center mb-8 relative z-10">
+                    <h1 className="text-xl font-bold text-white uppercase tracking-wider">Inisialisasi Proyek</h1>
+                    <p className="text-neutral-500 text-xs mt-1">Pilih alur kerja produksi Anda</p>
+                </div>
+                <div className="flex-1 flex flex-col gap-4 max-w-md mx-auto w-full relative z-10">
+                    <button onClick={() => selectMode('single')} className="flex-1 bg-neutral-900/40 backdrop-blur-md border border-neutral-800 rounded-3xl p-6 flex flex-col items-center justify-center gap-4 hover:border-yellow-500/50 hover:bg-neutral-800/60 transition-all">
+                        <Package className="w-20 h-20 text-yellow-500" />
+                        <h3 className="text-lg font-bold text-white">Objek Tunggal</h3>
+                    </button>
+                    <button onClick={() => selectMode('dual')} className="flex-1 bg-neutral-900/40 backdrop-blur-md border border-neutral-800 rounded-3xl p-6 flex flex-col items-center justify-center gap-4 hover:border-blue-500/50 hover:bg-neutral-800/60 transition-all">
+                        <Combine className="w-20 h-20 text-blue-500" />
+                        <h3 className="text-lg font-bold text-white">Multi Objek</h3>
+                    </button>
+                </div>
+             </div>
+        )}
+
+        {/* HALAMAN 1: KONFIGURASI */}
+        {activePage === 'menu' && (
+            <div className="flex flex-col h-full bg-neutral-950">
+                <div className="h-14 flex items-center justify-between px-6 border-b border-neutral-800 bg-neutral-900 sticky top-0 z-10 shrink-0">
+                     <button onClick={() => setActivePage('selection')} className="p-2 -ml-2 text-neutral-400 hover:text-white">
+                        <ChevronLeft className="w-6 h-6" />
+                    </button>
+                    <div className="flex items-center gap-2 text-yellow-400 font-bold text-lg tracking-tighter">
+                        {appMode === 'single' ? 'Objek Tunggal' : 'Multi Objek'}
+                    </div>
+                    <div className="flex gap-2">
+                        <button onClick={() => setShowHistoryModal(true)} className="p-2 bg-neutral-800 rounded-lg text-neutral-400 hover:text-white">
+                            <History className="w-5 h-5" />
+                        </button>
+                        {generatedImages.length > 0 && (
+                            <button onClick={() => setActivePage('studio')} className="text-xs font-medium text-neutral-400 hover:text-white flex items-center gap-1 bg-neutral-800 px-3 py-1.5 rounded-lg">
+                                Studio <ArrowRight className="w-3 h-3" />
+                            </button>
+                        )}
+                    </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto custom-scrollbar p-6 space-y-8 pb-32">
+                    {/* 1. Source Assets */}
+                    <section className="space-y-4">
+                        <h2 className="text-sm font-bold text-neutral-400 uppercase tracking-widest flex items-center gap-2">
+                            <Upload className="w-4 h-4" /> IMAGE REFERENCE
+                        </h2>
+                        
+                        {appMode === 'single' ? (
+                             <div className="group relative border-2 border-dashed border-neutral-700 hover:border-yellow-500 rounded-2xl p-6 transition-all bg-neutral-900 h-48 flex items-center justify-center overflow-hidden">
+                                <input type="file" onChange={handleProductUpload} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" accept="image/*" />
+                                {productPreview ? (
+                                    <div className="relative w-full h-full rounded-xl overflow-hidden bg-black flex items-center justify-center">
+                                        <img src={productPreview} alt="Product" className="max-w-full max-h-full object-contain" />
+                                        <div className="absolute inset-0 flex items-center justify-center bg-black/70 opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <span className="text-xs font-bold text-white uppercase tracking-widest">Ganti Foto</span>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="flex flex-col items-center justify-center text-neutral-500">
+                                        <div className="p-4 bg-neutral-800 rounded-full mb-3 group-hover:bg-yellow-500/10 group-hover:text-yellow-500 transition-colors">
+                                            <ImagePlus className="w-8 h-8" />
+                                        </div>
+                                        <span className="text-xs font-bold uppercase tracking-widest">Ketuk untuk Unggah</span>
+                                    </div>
+                                )}
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="group relative border-2 border-dashed border-neutral-700 hover:border-yellow-500 rounded-2xl p-4 transition-all bg-neutral-900 h-40 flex items-center justify-center overflow-hidden">
+                                    <input type="file" onChange={handleProductUpload} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" accept="image/*" />
+                                    {productPreview ? (
+                                        <div className="relative w-full h-full rounded-lg overflow-hidden bg-black flex items-center justify-center">
+                                            <img src={productPreview} alt="Primary" className="max-w-full max-h-full object-contain" />
+                                            <div className="absolute top-1 left-1 bg-black/60 text-[8px] font-bold text-white px-1.5 rounded-sm uppercase">Utama</div>
+                                        </div>
+                                    ) : (
+                                        <div className="flex flex-col items-center justify-center text-neutral-500">
+                                            <Package className="w-8 h-8 mb-2 opacity-50" />
+                                            <span className="text-[10px] font-bold uppercase tracking-widest">Produk</span>
+                                        </div>
+                                    )}
+                                </div>
+                                <div className="group relative border-2 border-dashed border-neutral-700 hover:border-blue-500 rounded-2xl p-4 transition-all bg-neutral-900 h-40 flex items-center justify-center overflow-hidden">
+                                    {!secondaryPreview && (
+                                        <input type="file" onChange={handleSecondaryUpload} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" accept="image/*" />
+                                    )}
+                                    {secondaryPreview ? (
+                                        <div className="relative w-full h-full rounded-lg overflow-hidden bg-black flex items-center justify-center">
+                                            <img src={secondaryPreview} alt="Secondary" className="max-w-full max-h-full object-contain" />
+                                            <div className="absolute top-1 left-1 bg-black/60 text-[8px] font-bold text-white px-1.5 rounded-sm uppercase">Gabung</div>
+                                            <button onClick={() => { setSecondaryImage(null); setSecondaryPreview(null); }} className="absolute top-1 right-1 p-1 bg-red-500/80 rounded-full text-white z-20 hover:scale-110 transition-transform"><X className="w-3 h-3" /></button>
+                                        </div>
+                                    ) : (
+                                        <div className="flex flex-col items-center justify-center text-neutral-500">
+                                            <Layers className="w-8 h-8 mb-2 opacity-50" />
+                                            <span className="text-[10px] font-bold uppercase tracking-widest">Tambah Properti</span>
+                                            <Plus className="w-4 h-4 mt-1 opacity-50" />
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Style Reference */}
+                        <div className="flex items-center gap-3 p-3 bg-neutral-900 border border-neutral-800 rounded-xl">
+                            <div className="relative w-12 h-12 bg-neutral-800 rounded-lg flex items-center justify-center overflow-hidden">
+                                <input type="file" onChange={handleRefUpload} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" accept="image/*" />
+                                {refPreview ? <img src={refPreview} className="w-full h-full object-cover" /> : <Palette className="w-5 h-5 text-neutral-500" />}
+                            </div>
+                            <div className="flex-1">
+                                <div className="text-xs font-bold text-neutral-300">Referensi Style</div>
+                                <div className="text-[10px] text-neutral-500">Opsional: Tiru warna/vibe foto lain</div>
+                            </div>
+                        </div>
+
+                        {/* Merge Types */}
+                        {appMode === 'dual' && (
+                            <div className="grid grid-cols-3 gap-2">
+                                {MERGE_TYPES.map(type => (
+                                    <button
+                                        key={type.id}
+                                        onClick={() => setMergeType(type)}
+                                        className={`py-3 rounded-xl border text-[9px] font-bold uppercase flex flex-col items-center gap-2 transition-all ${mergeType.id === type.id ? 'bg-blue-500/20 border-blue-500 text-blue-400' : 'bg-neutral-900 border-neutral-800 text-neutral-500'}`}
+                                    >
+                                        <React.Suspense fallback={<div className="w-4 h-4" />}>
+                                            <type.Icon className="w-4 h-4" />
+                                        </React.Suspense>
+                                        {type.label}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+
+                        <div className="bg-neutral-900/50 p-4 rounded-xl border border-neutral-800 backdrop-blur-sm">
+                            <div className="flex justify-between items-center mb-2">
+                                <label className="text-[10px] uppercase text-neutral-500 font-black tracking-widest">DETAIL OBJEK</label>
+                                {isAnalyzing && <RefreshCw className="w-3 h-3 animate-spin text-yellow-500"/>}
+                            </div>
+                            <textarea 
+                                value={productDesc}
+                                onChange={(e) => setProductDesc(e.target.value)}
+                                className="w-full bg-transparent text-sm resize-none focus:outline-none text-neutral-300 h-12 custom-scrollbar"
+                                placeholder="Mendeteksi subjek..."
+                            />
+                        </div>
+                    </section>
+
+                    {/* Campaign Board */}
+                    <section className="space-y-4">
+                        <div className="flex justify-between items-center">
+                            <h2 className="text-sm font-bold text-neutral-400 uppercase tracking-widest flex items-center gap-2">
+                                <LayoutTemplate className="w-4 h-4" /> DYNAMIC MOODBOARD
+                            </h2>
+                            <button 
+                                onClick={() => setUseMoodboardMode(!useMoodboardMode)}
+                                className={`w-12 h-6 rounded-full relative transition-colors ${useMoodboardMode ? 'bg-pink-500' : 'bg-neutral-800'}`}
+                            >
+                                <div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${useMoodboardMode ? 'left-7 shadow-lg' : 'left-1'}`} />
+                            </button>
+                        </div>
+                        {useMoodboardMode && (
+                            <div className="grid grid-cols-2 gap-3 animate-in fade-in slide-in-from-top-2 duration-300">
+                                {MOODBOARD_STYLES.map(style => (
+                                    <button key={style.id} onClick={() => setMoodboardStyle(style)} className={`p-4 rounded-lg border text-left transition-all ${moodboardStyle.id === style.id ? 'bg-pink-500/10 border-pink-500 text-white' : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:bg-neutral-800'}`}>
+                                        <div className="font-bold text-xs uppercase tracking-tight">{style.label}</div>
+                                        <div className="text-[10px] opacity-60 line-clamp-1 mt-1">{style.prompt}</div>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </section>
+
+                    {/* Creative Concept */}
+                    <section className={`space-y-4 transition-opacity duration-300 ${useMoodboardMode ? 'opacity-30 pointer-events-none' : 'opacity-100'}`}>
+                        <h2 className="text-sm font-bold text-neutral-400 uppercase tracking-widest flex items-center gap-2">
+                            <Palette className="w-4 h-4" /> KONSEP FOTO
+                        </h2>
+                        <div className="flex flex-col gap-2">
+                            {generatedThemes.length > 0 ? generatedThemes.map((t, idx) => (
+                                <button 
+                                    key={t.id || idx}
+                                    onClick={() => setSelectedTheme(t)}
+                                    className={`p-4 rounded-xl border text-left flex items-center justify-between transition-all ${selectedTheme?.id === t.id ? 'bg-yellow-500/10 border-yellow-500 shadow-[0_0_20px_rgba(234,179,8,0.05)]' : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:bg-neutral-800'}`}
+                                >
+                                    <div className="flex flex-col gap-1 flex-1">
+                                        <div className={`font-bold text-sm ${selectedTheme?.id === t.id ? 'text-yellow-500' : 'text-neutral-300'}`}>{t.label}</div>
+                                        <div className="text-[10px] opacity-60 line-clamp-1">{t.prompt}</div>
+                                    </div>
+                                    {t.rank === 1 && <div className="flex items-center gap-1 bg-yellow-500 text-black px-2 py-1 rounded-md font-black text-[9px] uppercase tracking-tighter"><Trophy className="w-3 h-3 fill-current"/> #1 TERBAIK</div>}
+                                    {t.rank === 2 && <div className="flex items-center gap-1 bg-neutral-700 text-neutral-200 px-2 py-1 rounded-md font-bold text-[9px] uppercase tracking-tighter"><Medal className="w-3 h-3"/> #2</div>}
+                                    {t.rank === 3 && <div className="flex items-center gap-1 bg-neutral-800 text-neutral-400 px-2 py-1 rounded-md font-bold text-[9px] uppercase tracking-tighter"><Medal className="w-3 h-3"/> #3</div>}
+                                    {selectedTheme?.id === t.id && !t.rank && <Check className="w-4 h-4 text-yellow-500" />}
+                                </button>
+                            )) : (
+                                <div className="py-10 text-center text-neutral-700 bg-neutral-900 border border-neutral-800 border-dashed rounded-2xl font-bold text-xs uppercase tracking-widest">
+                                    Menunggu Aset...
+                                </div>
+                            )}
+                        </div>
+                    </section>
+
+                    {/* Studio Settings */}
+                    <section className="space-y-6">
+                        <h2 className="text-sm font-bold text-neutral-400 uppercase tracking-widest flex items-center gap-2">
+                            <Sliders className="w-4 h-4" /> Fitur Enhancement
+                        </h2>
+                        
+                        <div className="flex flex-col gap-3">
+                            <div className="flex items-center justify-between p-4 bg-neutral-900 border border-neutral-800 rounded-2xl group hover:border-neutral-700 transition-all">
+                                <div className="flex flex-col">
+                                    <span className="text-sm font-bold text-neutral-200 flex items-center gap-2"><Sun className="w-4 h-4 text-orange-400"/> Koreksi Warna</span>
+                                    <div className="flex items-center gap-2"><span className="text-[10px] text-neutral-500">White balance netral</span>{recommendations?.color_correct && <span className="text-[9px] text-yellow-500 font-bold flex items-center gap-1"><Sparkles className="w-2.5 h-2.5"/> DIREKOMENDASIKAN</span>}</div>
+                                </div>
+                                <button onClick={() => setUseColorCorrection(!useColorCorrection)} className={`w-12 h-6 rounded-full relative transition-colors ${useColorCorrection ? 'bg-orange-500' : 'bg-neutral-800'}`}><div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${useColorCorrection ? 'left-7' : 'left-1'}`} /></button>
+                            </div>
+
+                            <div className="flex items-center justify-between p-4 bg-neutral-900 border border-neutral-800 rounded-2xl group hover:border-neutral-700 transition-all">
+                                <div className="flex flex-col">
+                                    <span className="text-sm font-bold text-neutral-200 flex items-center gap-2"><Zap className="w-4 h-4 text-yellow-300"/> Cahaya Dinamis</span>
+                                    <div className="flex items-center gap-2"><span className="text-[10px] text-neutral-500">Tingkatkan kontras</span>{recommendations?.dynamic_lighting && <span className="text-[9px] text-yellow-500 font-bold flex items-center gap-1"><Sparkles className="w-2.5 h-2.5"/> DIREKOMENDASIKAN</span>}</div>
+                                </div>
+                                <button onClick={() => setUseDynamicLighting(!useDynamicLighting)} className={`w-12 h-6 rounded-full relative transition-colors ${useDynamicLighting ? 'bg-yellow-500' : 'bg-neutral-800'}`}><div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${useDynamicLighting ? 'left-7' : 'left-1'}`} /></button>
+                            </div>
+
+                            <div className="flex items-center justify-between p-4 bg-neutral-900 border border-neutral-800 rounded-2xl group hover:border-neutral-700 transition-all">
+                                <div className="flex flex-col">
+                                    <span className="text-sm font-bold text-neutral-200 flex items-center gap-2"><Sparkles className="w-4 h-4 text-purple-400"/> AI Material</span>
+                                    <div className="flex items-center gap-2"><span className="text-[10px] text-neutral-500">Tekstur mendalam</span>{recommendations?.material_ai && <span className="text-[9px] text-yellow-500 font-bold flex items-center gap-1"><Sparkles className="w-2.5 h-2.5"/> DIREKOMENDASIKAN</span>}</div>
+                                </div>
+                                <button onClick={() => setUseMaterialEnhance(!useMaterialEnhance)} className={`w-12 h-6 rounded-full relative transition-colors ${useMaterialEnhance ? 'bg-purple-500' : 'bg-neutral-800'}`}><div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${useMaterialEnhance ? 'left-7' : 'left-1'}`} /></button>
+                            </div>
+
+                             <div className="flex items-center justify-between p-4 bg-neutral-900 border border-neutral-800 rounded-2xl group hover:border-neutral-700 transition-all">
+                                <div className="flex flex-col">
+                                    <span className="text-sm font-bold text-neutral-200 flex items-center gap-2"><Flower2 className="w-4 h-4 text-pink-400"/> Properti Cerdas</span>
+                                    <div className="flex flex-col gap-1">
+                                        <span className="text-[10px] text-neutral-500">Staging kontekstual</span>
+                                        {smartPropsList.length > 0 && <span className="text-[9px] text-neutral-400 italic font-medium">Coba: {smartPropsList.join(', ')}</span>}
+                                    </div>
+                                </div>
+                                <button onClick={() => setUseSmartProps(!useSmartProps)} className={`w-12 h-6 rounded-full relative transition-colors ${useSmartProps ? 'bg-pink-500' : 'bg-neutral-800'}`}><div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${useSmartProps ? 'left-7' : 'left-1'}`} /></button>
+                            </div>
+
+                            <div className="flex items-center justify-between p-4 bg-neutral-900 border border-neutral-800 rounded-2xl group hover:border-neutral-700 transition-all">
+                                <div className="flex flex-col">
+                                    <span className="text-sm font-bold text-neutral-200 flex items-center gap-2"><Grid3X3 className="w-4 h-4 text-blue-400"/> Potong Otomatis</span>
+                                    <div className="flex items-center gap-2"><span className="text-[10px] text-neutral-500">Penyelarasan pintar</span>{recommendations?.auto_crop && <span className="text-[9px] text-yellow-500 font-bold flex items-center gap-1"><Sparkles className="w-2.5 h-2.5"/> DIREKOMENDASIKAN</span>}</div>
+                                </div>
+                                <button onClick={() => setUseSmartComposition(!useSmartComposition)} className={`w-12 h-6 rounded-full relative transition-colors ${useSmartComposition ? 'bg-blue-500' : 'bg-neutral-800'}`}><div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${useSmartComposition ? 'left-7' : 'left-1'}`} /></button>
+                            </div>
+
+                            <div className="flex items-center justify-between p-4 bg-neutral-900 border border-neutral-800 rounded-2xl group hover:border-neutral-700 transition-all">
+                                <div className="flex flex-col">
+                                    <span className="text-sm font-bold text-neutral-200 flex items-center gap-2"><Fingerprint className="w-4 h-4 text-green-400"/> Konsistensi</span>
+                                    <div className="flex items-center gap-2"><span className="text-[10px] text-neutral-500">Jaga identitas produk</span>{recommendations?.strict_consistency && <span className="text-[9px] text-yellow-500 font-bold flex items-center gap-1"><Sparkles className="w-2.5 h-2.5"/> DIREKOMENDASIKAN</span>}</div>
+                                </div>
+                                <button onClick={() => setUseDeterministic(!useDeterministic)} className={`w-12 h-6 rounded-full relative transition-colors ${useDeterministic ? 'bg-green-500' : 'bg-neutral-800'}`}><div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${useDeterministic ? 'left-7' : 'left-1'}`} /></button>
+                            </div>
+                        </div>
+
+                        <div className="space-y-3">
+                            <label className="text-xs font-bold text-neutral-500 uppercase tracking-widest">Format Output</label>
+                            <div className="grid grid-cols-3 gap-3">
+                                {ASPECT_RATIOS.map(ar => (
+                                    <button key={ar.id} onClick={() => setAspectRatio(ar)} className={`py-5 rounded-2xl border flex flex-col items-center justify-center gap-3 transition-all ${aspectRatio.id === ar.id ? 'bg-white text-black border-white shadow-xl scale-105' : 'bg-neutral-900 border-neutral-800 text-neutral-500 hover:bg-neutral-800'}`}>
+                                        <ar.Icon className="w-6 h-6" />
+                                        <span className="text-[10px] font-black uppercase tracking-widest">{ar.label}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="space-y-4">
+                            <label className="text-xs font-bold text-neutral-500 uppercase tracking-widest flex items-center justify-between">
+                                <span>Perspektif Kamera</span>
+                                {recommendations && <span className="text-[9px] text-yellow-500 font-bold flex items-center gap-1"><Sparkles className="w-3 h-3"/> REKOMENDASI AI</span>}
+                            </label>
+                            <div className="flex gap-2 overflow-x-auto pb-3 custom-scrollbar">
+                                {CAMERA_ANGLES.map(c => (
+                                    <button key={c.id} onClick={() => setCamera(c)} className={`px-5 py-3 rounded-xl border whitespace-nowrap transition-all flex items-center gap-2 text-xs font-bold uppercase tracking-tight ${camera.id === c.id ? 'bg-white text-black border-white shadow-lg' : 'bg-neutral-900 border-neutral-800 text-neutral-400'} ${recommendations?.camera_angle_id === c.id ? 'ring-2 ring-yellow-500/30' : ''}`}>
+                                        {c.label}
+                                        {recommendations?.camera_angle_id === c.id && <Star className="w-3.5 h-3.5 text-yellow-500 fill-current"/>}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <div className="p-6 border-t border-neutral-800 bg-neutral-950 sticky bottom-0 z-20 shrink-0">
+                    <button 
+                        onClick={handleGenerate} 
+                        disabled={isGenerating || isAnalyzing || !productImage} 
+                        className="w-full h-16 bg-yellow-500 hover:bg-yellow-400 active:scale-95 text-black font-black text-lg rounded-2xl flex items-center justify-center gap-3 transition-all disabled:opacity-30 disabled:grayscale shadow-[0_10px_40px_rgba(234,179,8,0.2)] uppercase tracking-tighter"
+                    >
+                        {isGenerating ? <><RefreshCw className="w-6 h-6 animate-spin" /> Sedang Merender...</> : isAnalyzing ? <><RefreshCw className="w-6 h-6 animate-spin" /> Menganalisis...</> : <><Wand2 className="w-6 h-6" /> GENERATE IMAGE</>}
+                    </button>
+                    {error && <p className="text-red-500 text-[10px] mt-3 text-center font-bold uppercase tracking-widest">{error}</p>}
+                </div>
+            </div>
+        )}
+
+        {/* HALAMAN 2: STUDIO RESULT */}
+        {activePage === 'studio' && (
+            <div className="flex flex-col h-full bg-black text-neutral-100 overflow-hidden relative">
+                <StarBackground />
+                <div className="h-16 flex items-center justify-between px-4 border-b border-white/5 bg-black/40 backdrop-blur-xl shrink-0 z-20">
+                    <button onClick={() => setActivePage('menu')} className="flex items-center gap-2 text-neutral-400 hover:text-white px-3 py-2 rounded-xl hover:bg-white/5 transition-all">
+                        <ChevronLeft className="w-5 h-5" /> <span className="text-xs font-black uppercase tracking-widest">Atur</span>
+                    </button>
+                    <div className="font-black text-[10px] uppercase tracking-[0.3em] text-yellow-500">STUDIO</div>
+                    {selectedImage && (
+                        <button onClick={handleExport} className="bg-white text-black px-5 py-2 rounded-xl text-[10px] font-black uppercase flex items-center gap-2 hover:bg-yellow-500 transition-all shadow-xl">
+                            <Download className="w-3.5 h-3.5" /> Simpan
+                        </button>
+                    )}
+                </div>
+
+                <div className="flex-1 overflow-y-auto custom-scrollbar p-4 md:p-8 space-y-8 relative z-10">
+                    <div className="w-full flex justify-center">
+                        <div className="relative w-full max-w-2xl bg-[#080808] rounded-[2rem] overflow-hidden border border-white/5 shadow-2xl flex items-center justify-center min-h-[400px]">
+                            {isGenerating && !selectedImage ? (
+                                <div className="flex flex-col items-center justify-center text-yellow-500 animate-pulse py-20">
+                                    <div className="relative">
+                                        <RefreshCw className="w-16 h-16 animate-spin mb-6" />
+                                        <Sparkles className="absolute -top-2 -right-2 w-6 h-6 animate-bounce" />
+                                    </div>
+                                    <span className="text-xs font-black uppercase tracking-[0.5em]">Memproses Piksel</span>
+                                </div>
+                            ) : (
+                                <div className="relative group w-full h-full flex items-center justify-center">
+                                    <img src={selectedImage} alt="Hasil" className={`max-w-full max-h-[75vh] object-contain transition-transform duration-500 shadow-2xl ${isZoomed ? 'scale-150 cursor-zoom-out' : 'cursor-zoom-in'}`} onClick={() => setIsZoomed(!isZoomed)} />
+                                    <div className="absolute top-6 right-6 flex gap-3 opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-y-2 group-hover:translate-y-0">
+                                        <button onClick={(e) => { e.stopPropagation(); setIsZoomed(!isZoomed); }} className="p-3 bg-black/60 backdrop-blur-xl rounded-2xl text-white border border-white/10 shadow-2xl hover:bg-white/10">
+                                            {isZoomed ? <Minimize2 className="w-5 h-5"/> : <ZoomIn className="w-5 h-5"/>}
+                                        </button>
+                                        <button onClick={(e) => { e.stopPropagation(); handleRegenerateSingle(generatedImages.indexOf(selectedImage)); }} className="p-3 bg-black/60 backdrop-blur-xl rounded-2xl text-white border border-white/10 shadow-2xl hover:bg-yellow-500 hover:text-black transition-all">
+                                            <RotateCw className={`w-5 h-5 ${regeneratingIndex !== null ? 'animate-spin' : ''}`}/>
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {generatedImages.length > 0 && (
+                        <div className="w-full max-w-2xl mx-auto space-y-4">
+                            <div className="flex items-center justify-between text-neutral-500 text-[10px] font-black uppercase tracking-[0.2em] px-2">
+                                <div className="flex items-center gap-2"><Grid3X3 className="w-3 h-3" /> Variasi</div>
+                                <div>8 RENDER SELESAI</div>
+                            </div>
+                            <div className="grid grid-cols-4 gap-4">
+                                {generatedImages.map((img, idx) => (
+                                    <button key={idx} onClick={() => setSelectedImage(img)} className={`relative aspect-square rounded-[1.25rem] overflow-hidden border-2 transition-all duration-300 ${selectedImage === img ? 'border-yellow-500 ring-4 ring-yellow-500/10 scale-105 z-10' : 'border-white/5 opacity-40 hover:opacity-100 hover:border-white/20'}`}>
+                                        <img src={img} className={`w-full h-full object-cover ${regeneratingIndex === idx ? 'opacity-20 blur-sm' : ''}`} />
+                                        {regeneratingIndex === idx && <div className="absolute inset-0 flex items-center justify-center"><RefreshCw className="w-6 h-6 text-yellow-500 animate-spin" /></div>}
+                                        {selectedImage === img && regeneratingIndex !== idx && <div className="absolute inset-0 bg-yellow-500/10 flex items-center justify-center"><div className="bg-yellow-500 p-1 rounded-full"><Check className="w-3 h-3 text-black font-black" /></div></div>}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                    <div className="h-20"></div>
+                </div>
+            </div>
+        )}
+
+        {/* RESTORED: History Modal */}
+        {showHistoryModal && (
+            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end justify-center animate-in fade-in">
+                <div className="bg-neutral-900 w-full max-w-md h-[80vh] rounded-t-3xl border-t border-neutral-800 flex flex-col shadow-2xl">
+                    <div className="h-16 flex items-center justify-between px-6 border-b border-neutral-800 shrink-0">
+                        <span className="font-bold text-white">Riwayat Projek</span>
+                        <button onClick={() => setShowHistoryModal(false)} className="p-2 bg-neutral-800 rounded-full"><X className="w-5 h-5"/></button>
+                    </div>
+                    <div className="flex-1 overflow-y-auto p-4 grid grid-cols-2 gap-4">
+                        {history.map((item) => (
+                            <div key={item.id} className="bg-neutral-950 rounded-xl overflow-hidden border border-neutral-800" onClick={() => {
+                                setGeneratedImages(item.images);
+                                setSelectedImage(item.images[0]);
+                                setShowHistoryModal(false);
+                                setActivePage('studio');
+                            }}>
+                                <div className="aspect-square relative">
+                                    <img src={item.images[0]} className="w-full h-full object-cover" />
+                                    <div className="absolute bottom-2 right-2 bg-black/60 backdrop-blur rounded px-2 py-0.5 text-[10px] font-bold">{item.images.length} FOTO</div>
+                                </div>
+                                <div className="p-3">
+                                    <p className="text-[10px] text-neutral-500 font-mono">{item.date}</p>
+                                </div>
+                            </div>
+                        ))}
+                        {history.length === 0 && (
+                            <div className="col-span-2 text-center py-20 text-neutral-600 flex flex-col items-center gap-2">
+                                <History className="w-8 h-8 opacity-50" />
+                                <span className="text-xs">Belum ada riwayat</span>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            </div>
+        )}
+    </div>
+  );
+}
